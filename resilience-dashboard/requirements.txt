@@ -1,0 +1,8 @@
+osmnx
+networkx
+fastapi
+uvicorn[standard]
+aiofiles
+pandas
+numpy
+pyproj
