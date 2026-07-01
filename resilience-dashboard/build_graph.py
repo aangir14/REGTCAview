@@ -42,7 +42,25 @@ SPEED_MAP = {
 }
 DEFAULT_SPEED = 30  # km/h
 
-# Highway tier classification for LOD rendering
+# Road capacity (vehicles per hour) by tier
+CAPACITY_MAP = {
+    "motorway":      2000,
+    "motorway_link": 1500,
+    "trunk":         1800,
+    "trunk_link":    1200,
+    "primary":       1200,
+    "primary_link":  800,
+    "secondary":     800,
+    "secondary_link":500,
+    "tertiary":      400,
+    "tertiary_link": 300,
+    "residential":   200,
+    "living_street": 100,
+    "unclassified":  300,
+    "service":       150,
+}
+DEFAULT_CAPACITY = 400  # veh/hr
+
 # Tier 1 = major arterials, Tier 2 = connectors, Tier 3 = local
 HIGHWAY_TIER_MAP = {
     "motorway": 1, "motorway_link": 1,
@@ -54,7 +72,6 @@ HIGHWAY_TIER_MAP = {
     "service": 3, "unclassified": 3, "road": 3,
 }
 
-# ── Setup ───────────────────────────────────────────────────────────────────
 os.makedirs(DATA_DIR, exist_ok=True)
 
 
@@ -85,32 +102,44 @@ def _highway_tier(hw):
     return 3
 
 
+def _highway_capacity(hw):
+    """Return road capacity (veh/hr) for a given highway tag."""
+    if isinstance(hw, list):
+        hw = hw[0]
+    if hw is None:
+        return DEFAULT_CAPACITY
+    for key in CAPACITY_MAP:
+        if key in str(hw):
+            return CAPACITY_MAP[key]
+    return DEFAULT_CAPACITY
+
+
 def main():
     print("=" * 60)
     print("  Bengaluru Road Network - Graph Builder (15km)")
     print("=" * 60)
 
     # ── Step 1: Pull OSM graph ──────────────────────────────────────────
-    print("\n[1/9] Downloading road network from OpenStreetMap (Custom Filter) ...")
+    print("\n[1/12] Downloading road network from OpenStreetMap (Custom Filter) ...")
     G_raw = ox.graph_from_point(CENTER_POINT, dist=DIST_METERS, custom_filter=CUSTOM_FILTER)
     print(f"      Raw graph: {G_raw.number_of_nodes()} nodes, "
           f"{G_raw.number_of_edges()} edges")
 
     # ── Step 2: Project to metric CRS ────────────────────────────────────
-    print("\n[2/9] Projecting to metric CRS ...")
+    print("\n[2/12] Projecting to metric CRS ...")
     G_proj = ox.project_graph(G_raw)
 
     # ── Step 3: Consolidate Intersections ───────────────────────────────
-    print("\n[3/9] Consolidating complex intersections (tolerance=15m) ...")
+    print("\n[3/12] Consolidating complex intersections (tolerance=15m) ...")
     G_cons_dir = ox.consolidate_intersections(
-        G_proj, 
-        rebuild_graph=True, 
-        tolerance=15, 
+        G_proj,
+        rebuild_graph=True,
+        tolerance=15,
         dead_ends=False
     )
     print(f"      Consolidated graph: {G_cons_dir.number_of_nodes()} nodes, "
           f"{G_cons_dir.number_of_edges()} edges")
-    
+
     # Convert consolidated graph to undirected
     G_cons = ox.convert.to_undirected(G_cons_dir)
 
@@ -125,7 +154,7 @@ def main():
         G_undirected = G_cons.copy()
 
     # ── Step 4: Extract WGS84 coordinates from projected graph ──────────
-    print("\n[4/9] Extracting WGS84 coordinates for UI ...")
+    print("\n[4/12] Extracting WGS84 coordinates for UI ...")
     # Project the consolidated graph back to WGS84 to get lat/lon
     G_wgs84 = ox.project_graph(G_undirected, to_crs="EPSG:4326")
     for node_id, data in G_undirected.nodes(data=True):
@@ -136,13 +165,13 @@ def main():
     # ── Step 5: Betweenness centrality ───────────────────────────────────
     n = G_undirected.number_of_nodes()
     k_samples = min(n, 500)
-    print(f"\n[5/9] Computing betweenness centrality (k={k_samples}) ...")
+    print(f"\n[5/12] Computing betweenness centrality (k={k_samples}) ...")
     bc = nx.betweenness_centrality(G_undirected, k=k_samples, weight="length", normalized=True)
     nx.set_node_attributes(G_undirected, bc, "betweenness_centrality")
     print("      [OK] Betweenness centrality done.")
 
     # ── Step 6: Additional centrality metrics ────────────────────────────
-    print("\n[6/9] Computing closeness & degree centrality ...")
+    print("\n[6/12] Computing closeness & degree centrality ...")
     closeness_centrality = nx.closeness_centrality(G_undirected, distance="length")
     degree_centrality    = nx.degree_centrality(G_undirected)
 
@@ -177,21 +206,42 @@ def main():
     nx.set_node_attributes(G_undirected, criticality_dict, "criticality_score")
     print("      [OK] Additional metrics done.")
 
-    # ── Step 7: Top 20 gatekeeper nodes ─────────────────────────────────
-    print("\n[7/9] Identifying top 20 gatekeeper nodes ...")
+    # ── Step 7: PageRank centrality ──────────────────────────────────────
+    print("\n[7/12] Computing PageRank centrality ...")
+    pagerank = nx.pagerank(G_undirected, alpha=0.85, weight="length", max_iter=100)
+    nx.set_node_attributes(G_undirected, pagerank, "pagerank")
+    # Normalize pagerank for colour mapping
+    pr_arr  = np.array([pagerank[nd] for nd in G_undirected.nodes()])
+    pr_norm = _norm(pr_arr)
+    pr_norm_dict = {nd: float(pr_norm[i]) for i, nd in enumerate(G_undirected.nodes())}
+    nx.set_node_attributes(G_undirected, pr_norm_dict, "pagerank_norm")
+    print("      [OK] PageRank done.")
+
+    # ── Step 8: Clustering coefficient ───────────────────────────────────
+    # nx.clustering() does NOT support MultiGraph — convert to simple Graph first
+    print("\n[8/12] Computing clustering coefficients (simple graph) ...")
+    G_simple    = nx.Graph(G_undirected)   # collapses parallel edges
+    clustering  = nx.clustering(G_simple)
+    nx.set_node_attributes(G_undirected, clustering, "clustering")
+    print("      [OK] Clustering done.")
+
+    # ── Step 9: Top 20 gatekeeper nodes ─────────────────────────────────
+    print("\n[9/12] Identifying top 20 gatekeeper nodes ...")
     sorted_bc   = sorted(bc.items(), key=lambda x: x[1], reverse=True)
     sorted_bc   = [(nd, s) for nd, s in sorted_bc if nd in G_undirected.nodes()]
     top_nodes   = [nd for nd, _ in sorted_bc[:20]]
     print("      [OK] Top 20 identified.")
 
-    # ── Step 8: Edge attributes (highway tier + travel time) ─────────────
-    print("\n[8/9] Computing edge attributes ...")
+    # ── Step 10: Edge attributes (highway tier + travel time + capacity) ─
+    print("\n[10/12] Computing edge attributes (tier, travel time, capacity) ...")
     for u, v, key, data in G_undirected.edges(keys=True, data=True):
         hw     = data.get("highway", "unclassified")
         speed  = _highway_speed(hw)
         length = data.get("length", 50.0)
         data["travel_time"] = length / (speed * 1000 / 3600)   # seconds
-        data["tier"] = _highway_tier(hw)
+        data["tier"]        = _highway_tier(hw)
+        data["capacity"]    = _highway_capacity(hw)             # veh/hr (NEW)
+        data["load"]        = 0.0                               # current load (simulation only)
         if "name" not in data or data["name"] is None:
             data["name"] = "Unnamed Road"
         if "highway" not in data or data["highway"] is None:
@@ -204,14 +254,33 @@ def main():
             best_tier = min(best_tier, edata.get("tier", 3))
         G_undirected.nodes[nid]["node_tier"] = best_tier
 
-    print("      [OK] Edge tiers & travel times done.")
+    print("      [OK] Edge tiers, travel times & capacities done.")
 
-    # ── Step 9: Baseline network metrics ─────────────────────────────────
-    print("\n[9/9] Computing baseline network metrics ...")
+    # ── Step 11: Edge betweenness centrality ────────────────────────────
+    # For MultiGraph, edge_bc keys are (u, v, key) triples, not (u, v) pairs.
+    # We compute on the simple graph to get (u,v) pairs, then apply to all
+    # parallel edges in the MultiGraph.
+    print("\n[11/12] Computing edge betweenness centrality (k=300, simple graph) ...")
+    k_edge   = min(G_simple.number_of_nodes(), 300)
+    edge_bc  = nx.edge_betweenness_centrality(G_simple, k=k_edge, weight="length", normalized=True)
+    # edge_bc keys are (u, v) pairs on the simple graph
+    for (u, v), ebc_val in edge_bc.items():
+        # Apply to all parallel edges between u–v in the MultiGraph
+        if G_undirected.has_edge(u, v):
+            for key in G_undirected[u][v]:
+                G_undirected[u][v][key]["edge_bc"] = float(ebc_val)
+        if G_undirected.has_edge(v, u):
+            for key in G_undirected[v][u]:
+                G_undirected[v][u][key]["edge_bc"] = float(ebc_val)
+    print("      [OK] Edge betweenness centrality done.")
+
+    # ── Step 12: Baseline network metrics ────────────────────────────────
+    print("\n[12/12] Computing baseline network metrics ...")
     baseline_efficiency = nx.global_efficiency(G_undirected)
     num_nodes           = G_undirected.number_of_nodes()
     num_edges           = G_undirected.number_of_edges()
     avg_degree          = sum(dict(G_undirected.degree()).values()) / num_nodes
+    avg_clustering      = nx.average_clustering(G_simple)   # reuse simple graph
 
     # Average path length on a 200-node sample
     sample_nodes  = list(G_undirected.nodes())[:200]
@@ -224,18 +293,29 @@ def main():
             G_sample.subgraph(lcc_s).copy(), weight="length"
         )
 
+    # Algebraic connectivity (Fiedler value) — measures partition resistance
+    # Must use simple Graph (not MultiGraph)
+    try:
+        fiedler_val = nx.algebraic_connectivity(G_simple, weight="length", normalized=True)
+    except Exception:
+        fiedler_val = 0.0
+
     baseline_stats = {
-        "num_nodes":          num_nodes,
-        "num_edges":          num_edges,
-        "avg_degree":         avg_degree,
-        "avg_path_length_m":  avg_path_length,
-        "baseline_efficiency":baseline_efficiency,
+        "num_nodes":            num_nodes,
+        "num_edges":            num_edges,
+        "avg_degree":           avg_degree,
+        "avg_path_length_m":    avg_path_length,
+        "baseline_efficiency":  baseline_efficiency,
+        "avg_clustering":       avg_clustering,
+        "algebraic_connectivity": fiedler_val,
     }
-    print(f"      Nodes:              {num_nodes}")
-    print(f"      Edges:              {num_edges}")
-    print(f"      Avg Degree:         {avg_degree:.2f}")
-    print(f"      Avg Path Length:    {avg_path_length:.1f} m")
-    print(f"      Baseline Efficiency:{baseline_efficiency:.4f}")
+    print(f"      Nodes:                {num_nodes}")
+    print(f"      Edges:                {num_edges}")
+    print(f"      Avg Degree:           {avg_degree:.2f}")
+    print(f"      Avg Path Length:      {avg_path_length:.1f} m")
+    print(f"      Baseline Efficiency:  {baseline_efficiency:.4f}")
+    print(f"      Avg Clustering:       {avg_clustering:.4f}")
+    print(f"      Algebraic Conn.:      {fiedler_val:.6f}")
 
     # ── Save to disk ─────────────────────────────────────────────────────
     graph_path = os.path.join(DATA_DIR, "graph.pkl")
@@ -248,13 +328,16 @@ def main():
     print(f"Saving metrics -> {bc_path}")
     with open(bc_path, "wb") as f:
         pickle.dump({
-            "bc":                  bc,
-            "top_nodes":           top_nodes,
-            "baseline_stats":      baseline_stats,
-            "baseline_efficiency": baseline_efficiency,
-            "closeness":           closeness_centrality,
-            "degree_centrality":   degree_centrality,
-            "criticality":         criticality_dict,
+            "bc":                   bc,
+            "top_nodes":            top_nodes,
+            "baseline_stats":       baseline_stats,
+            "baseline_efficiency":  baseline_efficiency,
+            "closeness":            closeness_centrality,
+            "degree_centrality":    degree_centrality,
+            "criticality":          criticality_dict,
+            "pagerank":             pagerank,
+            "pagerank_norm":        pr_norm_dict,
+            "clustering":           clustering,
         }, f)
 
     # ── Summary ──────────────────────────────────────────────────────────
@@ -266,10 +349,12 @@ def main():
         lat  = G_undirected.nodes[nid].get("node_lat", 0)
         lon  = G_undirected.nodes[nid].get("node_lon", 0)
         tier = G_undirected.nodes[nid].get("node_tier", 3)
+        pr   = pagerank.get(nid, 0)
         print(f"  #{rank}  Node {nid}")
-        print(f"       BC Score : {score:.6f}")
-        print(f"       Degree   : {deg}  |  Road Tier: {tier}")
-        print(f"       Location : ({lat:.5f}, {lon:.5f})")
+        print(f"       BC Score  : {score:.6f}")
+        print(f"       PageRank  : {pr:.6f}")
+        print(f"       Degree    : {deg}  |  Road Tier: {tier}")
+        print(f"       Location  : ({lat:.5f}, {lon:.5f})")
 
     print("\n" + "=" * 60)
     print("  BUILD COMPLETE")

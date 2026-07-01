@@ -4,237 +4,335 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Route Resilience — Bengaluru</title>
-  <meta name="description" content="Road network structural vulnerability analysis for Bengaluru using real OpenStreetMap data.">
+  <meta name="description" content="Road network structural vulnerability and cascading failure analysis for Bengaluru using real OpenStreetMap data.">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
-  <style>
-    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
-    :root {
-      --bg0:#0d1117; --bg1:#161b22; --bg2:#1c2128;
-      --border:#30363d; --text1:#e6edf3; --text2:#8b949e; --text3:#484f58;
-      --blue:#1f6feb; --red:#e74c3c; --orange:#e67e22;
-      --green:#2ecc71; --yellow:#f1c40f;
-      --mono:'JetBrains Mono','Courier New',monospace;
-      /* Road tier colours */
-      --road1:#4a90d9; --road2:#3d7ab5; --road3:#2d4a6a;
-    }
-    html,body{height:100%;}
-    body{font-family:'Inter',system-ui,sans-serif;background:var(--bg0);color:var(--text1);
-         height:100vh;overflow:hidden;display:flex;flex-direction:column;font-size:13px;line-height:1.5;}
-    ::-webkit-scrollbar{width:5px;}
-    ::-webkit-scrollbar-track{background:transparent;}
-    ::-webkit-scrollbar-thumb{background:var(--border);border-radius:3px;}
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+:root {
+  --bg0:#0d1117; --bg1:#161b22; --bg2:#1c2128; --bg3:#21262d;
+  --border:#30363d; --text1:#e6edf3; --text2:#8b949e; --text3:#484f58;
+  --blue:#1f6feb; --red:#e74c3c; --orange:#e67e22;
+  --green:#2ecc71; --yellow:#f1c40f; --purple:#8b5cf6;
+  --mono:'JetBrains Mono','Courier New',monospace;
+  --road1:#4a90d9; --road2:#3d7ab5; --road3:#2d4a6a;
+  --cascade1:#ff4444; --cascade2:#ff8800; --cascade3:#ffcc00;
+}
+html,body{height:100%;}
+body{font-family:'Inter',system-ui,sans-serif;background:var(--bg0);color:var(--text1);
+     height:100vh;overflow:hidden;display:flex;flex-direction:column;font-size:13px;line-height:1.5;}
+::-webkit-scrollbar{width:5px;}
+::-webkit-scrollbar-track{background:transparent;}
+::-webkit-scrollbar-thumb{background:var(--border);border-radius:3px;}
 
-    /* ── HEADER ─────────────────────────────────────────────────────────── */
-    #header{height:52px;min-height:52px;background:var(--bg1);border-bottom:1px solid var(--border);
-            display:flex;align-items:center;padding:0 20px;gap:16px;z-index:100;flex-shrink:0;}
-    .hdr-brand{display:flex;align-items:center;gap:10px;}
-    .hdr-icon{color:var(--blue);flex-shrink:0;}
-    .hdr-title{font-size:15px;font-weight:700;letter-spacing:-0.2px;}
-    .hdr-sub{font-size:11px;color:var(--text2);margin-top:1px;}
-    .hdr-sep{width:1px;height:28px;background:var(--border);}
-    .hdr-right{margin-left:auto;display:flex;align-items:center;gap:14px;}
-    .status-wrap{display:flex;align-items:center;gap:6px;}
-    #status-dot{width:8px;height:8px;border-radius:50%;background:var(--text3);transition:background .3s;}
-    #status-dot.connected{background:var(--green);animation:pulse-g 2.5s ease infinite;}
-    #status-dot.loading{background:var(--yellow);animation:pulse-y 1s ease infinite;}
-    #status-dot.error{background:var(--red);}
-    @keyframes pulse-g{0%,100%{box-shadow:0 0 0 0 rgba(46,204,113,.5);}50%{box-shadow:0 0 0 5px rgba(46,204,113,0);}}
-    @keyframes pulse-y{0%,100%{box-shadow:0 0 0 0 rgba(241,196,15,.5);}50%{box-shadow:0 0 0 4px rgba(241,196,15,0);}}
-    #status-text{font-size:11px;color:var(--text2);}
-    .hdr-meta{font-size:11px;color:var(--text3);}
-    #node-count-badge{background:var(--bg2);border:1px solid var(--border);border-radius:12px;
-                      padding:2px 10px;font-family:var(--mono);font-size:11px;color:var(--blue);font-weight:500;}
-    #zoom-badge{background:var(--bg2);border:1px solid var(--border);border-radius:12px;
-                padding:2px 10px;font-family:var(--mono);font-size:11px;color:var(--text2);}
+/* ── HEADER ───────────────────────────────────────────────────────────── */
+#header{height:52px;min-height:52px;background:var(--bg1);border-bottom:1px solid var(--border);
+        display:flex;align-items:center;padding:0 20px;gap:16px;z-index:100;flex-shrink:0;}
+.hdr-brand{display:flex;align-items:center;gap:10px;}
+.hdr-icon{color:var(--blue);flex-shrink:0;}
+.hdr-title{font-size:15px;font-weight:700;letter-spacing:-0.2px;}
+.hdr-sub{font-size:11px;color:var(--text2);margin-top:1px;}
+.hdr-sep{width:1px;height:28px;background:var(--border);}
+.hdr-right{margin-left:auto;display:flex;align-items:center;gap:14px;}
+.status-wrap{display:flex;align-items:center;gap:6px;}
+#status-dot{width:8px;height:8px;border-radius:50%;background:var(--text3);transition:background .3s;}
+#status-dot.connected{background:var(--green);animation:pulse-g 2.5s ease infinite;}
+#status-dot.loading{background:var(--yellow);animation:pulse-y 1s ease infinite;}
+#status-dot.error{background:var(--red);}
+@keyframes pulse-g{0%,100%{box-shadow:0 0 0 0 rgba(46,204,113,.5);}50%{box-shadow:0 0 0 5px rgba(46,204,113,0);}}
+@keyframes pulse-y{0%,100%{box-shadow:0 0 0 0 rgba(241,196,15,.5);}50%{box-shadow:0 0 0 4px rgba(241,196,15,0);}}
+#status-text{font-size:11px;color:var(--text2);}
+.hdr-meta{font-size:11px;color:var(--text3);}
+#node-count-badge{background:var(--bg2);border:1px solid var(--border);border-radius:12px;
+                  padding:2px 10px;font-family:var(--mono);font-size:11px;color:var(--blue);font-weight:500;}
+#zoom-badge{background:var(--bg2);border:1px solid var(--border);border-radius:12px;
+            padding:2px 10px;font-family:var(--mono);font-size:11px;color:var(--text2);}
 
-    /* ── MAIN ───────────────────────────────────────────────────────────── */
-    #main{flex:1;display:flex;overflow:hidden;}
+/* ── MODE TABS ────────────────────────────────────────────────────────── */
+.mode-tabs{display:flex;gap:4px;background:var(--bg2);border:1px solid var(--border);border-radius:8px;padding:3px;}
+.mode-tab{padding:3px 10px;border-radius:5px;font-size:11px;font-weight:600;cursor:pointer;
+          color:var(--text2);border:none;background:transparent;transition:all .15s;}
+.mode-tab.active{background:var(--bg1);color:var(--text1);border:1px solid var(--border);}
 
-    /* ── SIDEBAR ────────────────────────────────────────────────────────── */
-    #sidebar{width:310px;min-width:310px;background:var(--bg1);border-right:1px solid var(--border);
-             overflow-y:auto;padding:10px;display:flex;flex-direction:column;gap:9px;
-             scrollbar-width:thin;scrollbar-color:var(--border) transparent;}
-    .sb-section{background:var(--bg0);border:1px solid var(--border);border-radius:8px;padding:10px 11px;}
-    .sb-hdr{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;}
-    .sb-title{font-size:10px;font-weight:600;text-transform:uppercase;letter-spacing:.9px;color:var(--text2);}
-    .badge{padding:1px 7px;border-radius:10px;font-size:10px;font-weight:700;}
-    .badge-red{background:rgba(231,76,60,.25);color:#ff8080;border:1px solid rgba(231,76,60,.35);}
-    .badge-blue{background:rgba(31,111,235,.2);color:#79b8ff;border:1px solid rgba(31,111,235,.3);}
-    .stats-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px;}
-    .stat-card{background:var(--bg1);border:1px solid var(--border);border-radius:6px;padding:8px 7px;text-align:center;}
-    .stat-lbl{font-size:9px;text-transform:uppercase;letter-spacing:.7px;color:var(--text2);margin-bottom:2px;}
-    .stat-val{font-family:var(--mono);font-size:16px;font-weight:700;}
+/* ── MAIN ─────────────────────────────────────────────────────────────── */
+#main{flex:1;display:flex;overflow:hidden;}
 
-    /* Gatekeeper list */
-    #gatekeeper-list{max-height:220px;overflow-y:auto;display:flex;flex-direction:column;gap:4px;
-                     scrollbar-width:thin;scrollbar-color:var(--border) transparent;}
-    .gate-item{background:var(--bg1);border:1px solid var(--border);border-radius:6px;
-               padding:6px 8px;cursor:pointer;transition:border-color .15s,background .15s;}
-    .gate-item:hover{border-color:var(--red);}
-    .gate-item.active{border-color:var(--orange);background:rgba(230,126,34,.08);}
-    .gate-row1{display:flex;align-items:center;gap:5px;margin-bottom:2px;}
-    .gate-id{font-family:var(--mono);font-size:11px;font-weight:600;flex:1;}
-    .gate-bc{font-family:var(--mono);font-size:10px;color:var(--red);}
-    .gate-row2{display:flex;align-items:center;justify-content:space-between;}
-    .gate-sub{font-size:10px;color:var(--text2);}
-    .sim-btn{background:var(--red);color:#fff;border:none;border-radius:4px;padding:2px 7px;
-             font-size:10px;font-weight:600;cursor:pointer;transition:background .15s;}
-    .sim-btn:hover{background:#c0392b;}
-    .sim-btn:disabled{background:#444;cursor:default;}
+/* ── SIDEBAR ──────────────────────────────────────────────────────────── */
+#sidebar{width:310px;min-width:310px;background:var(--bg1);border-right:1px solid var(--border);
+         overflow-y:auto;padding:10px;display:flex;flex-direction:column;gap:9px;
+         scrollbar-width:thin;scrollbar-color:var(--border) transparent;}
+.sb-section{background:var(--bg0);border:1px solid var(--border);border-radius:8px;padding:10px 11px;}
+.sb-hdr{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;}
+.sb-title{font-size:10px;font-weight:600;text-transform:uppercase;letter-spacing:.9px;color:var(--text2);}
+.badge{padding:1px 7px;border-radius:10px;font-size:10px;font-weight:700;}
+.badge-red{background:rgba(231,76,60,.25);color:#ff8080;border:1px solid rgba(231,76,60,.35);}
+.badge-blue{background:rgba(31,111,235,.2);color:#79b8ff;border:1px solid rgba(31,111,235,.3);}
+.badge-purple{background:rgba(139,92,246,.2);color:#c4b5fd;border:1px solid rgba(139,92,246,.3);}
+.badge-orange{background:rgba(230,126,34,.2);color:#fbb37c;border:1px solid rgba(230,126,34,.3);}
+.stats-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px;}
+.stat-card{background:var(--bg1);border:1px solid var(--border);border-radius:6px;padding:8px 7px;text-align:center;}
+.stat-lbl{font-size:9px;text-transform:uppercase;letter-spacing:.7px;color:var(--text2);margin-bottom:2px;}
+.stat-val{font-family:var(--mono);font-size:16px;font-weight:700;}
 
-    /* Route controls */
-    .rt-lbl{font-size:10px;color:var(--text2);text-transform:uppercase;letter-spacing:.5px;margin:7px 0 3px;}
-    .rt-select{width:100%;background:var(--bg1);color:var(--text1);border:1px solid var(--border);
-               border-radius:6px;padding:6px 26px 6px 8px;font-size:11px;font-family:var(--mono);
-               outline:none;cursor:pointer;appearance:none;
-               background-image:url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 20 20'%3e%3cpath stroke='%238b949e' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.5' d='M6 8l4 4 4-4'/%3e%3c/svg%3e");
-               background-repeat:no-repeat;background-position:right 6px center;background-size:14px;
-               transition:border-color .15s;}
-    .rt-select:focus{border-color:var(--blue);}
-    #reroute-btn{width:100%;background:var(--blue);color:#fff;border:none;border-radius:6px;padding:8px;
-                 font-size:12px;font-weight:600;cursor:pointer;margin-top:8px;transition:background .15s,transform .1s;}
-    #reroute-btn:hover{background:#388bfd;}
-    #reroute-btn:active{transform:scale(.99);}
-    #reroute-btn:disabled{background:#333;cursor:default;}
-    #reroute-info{display:none;margin-top:7px;}
-    .rt-chips{display:flex;flex-wrap:wrap;gap:4px;}
-    .rt-chip{background:var(--bg1);border:1px solid var(--border);border-radius:4px;padding:2px 7px;font-size:10px;color:var(--text2);}
-    .rt-chip.warn{border-color:var(--orange);color:var(--orange);background:rgba(230,126,34,.1);}
+/* Gatekeeper list */
+#gatekeeper-list{max-height:220px;overflow-y:auto;display:flex;flex-direction:column;gap:4px;
+                 scrollbar-width:thin;scrollbar-color:var(--border) transparent;}
+.gate-item{background:var(--bg1);border:1px solid var(--border);border-radius:6px;
+           padding:6px 8px;cursor:pointer;transition:border-color .15s,background .15s;}
+.gate-item:hover{border-color:var(--red);}
+.gate-item.active{border-color:var(--orange);background:rgba(230,126,34,.08);}
+.gate-row1{display:flex;align-items:center;gap:5px;margin-bottom:2px;}
+.gate-id{font-family:var(--mono);font-size:11px;font-weight:600;flex:1;}
+.gate-bc{font-family:var(--mono);font-size:10px;color:var(--red);}
+.gate-row2{display:flex;align-items:center;justify-content:space-between;}
+.gate-sub{font-size:10px;color:var(--text2);}
+.sim-btn{background:var(--red);color:#fff;border:none;border-radius:4px;padding:2px 7px;
+         font-size:10px;font-weight:600;cursor:pointer;transition:background .15s;}
+.sim-btn:hover{background:#c0392b;}
+.sim-btn:disabled{background:#444;cursor:default;}
 
-    /* Active failures */
-    #active-failures-section{display:none;}
-    .fail-item{display:flex;align-items:center;justify-content:space-between;
-               background:rgba(231,76,60,.08);border:1px solid rgba(231,76,60,.25);
-               border-radius:5px;padding:5px 8px;margin-bottom:4px;}
-    .fail-label{font-family:var(--mono);font-size:11px;color:#ff8080;}
-    .fail-rm{background:transparent;border:1px solid rgba(231,76,60,.35);color:var(--red);
-             border-radius:3px;padding:1px 6px;font-size:11px;cursor:pointer;transition:background .15s;}
-    .fail-rm:hover{background:rgba(231,76,60,.15);}
-    #clear-all-btn{width:100%;background:rgba(231,76,60,.1);color:var(--red);
-                   border:1px solid rgba(231,76,60,.25);border-radius:5px;padding:5px;
-                   font-size:11px;font-weight:600;cursor:pointer;margin-top:3px;transition:background .15s;}
-    #clear-all-btn:hover{background:rgba(231,76,60,.2);}
+/* Route controls */
+.rt-lbl{font-size:10px;color:var(--text2);text-transform:uppercase;letter-spacing:.5px;margin:7px 0 3px;}
+.rt-select{width:100%;background:var(--bg1);color:var(--text1);border:1px solid var(--border);
+           border-radius:6px;padding:6px 26px 6px 8px;font-size:11px;font-family:var(--mono);
+           outline:none;cursor:pointer;appearance:none;
+           background-image:url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 20 20'%3e%3cpath stroke='%238b949e' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.5' d='M6 8l4 4 4-4'/%3e%3c/svg%3e");
+           background-repeat:no-repeat;background-position:right 6px center;background-size:14px;
+           transition:border-color .15s;}
+.rt-select:focus{border-color:var(--blue);}
+#reroute-btn{width:100%;background:var(--blue);color:#fff;border:none;border-radius:6px;padding:8px;
+             font-size:12px;font-weight:600;cursor:pointer;margin-top:8px;transition:background .15s,transform .1s;}
+#reroute-btn:hover{background:#388bfd;}
+#reroute-btn:active{transform:scale(.99);}
+#reroute-btn:disabled{background:#333;cursor:default;}
+#reroute-info{display:none;margin-top:7px;}
+.rt-chips{display:flex;flex-wrap:wrap;gap:4px;}
+.rt-chip{background:var(--bg1);border:1px solid var(--border);border-radius:4px;padding:2px 7px;font-size:10px;color:var(--text2);}
+.rt-chip.warn{border-color:var(--orange);color:var(--orange);background:rgba(230,126,34,.1);}
 
-    /* LOD info badge */
-    .lod-info{font-size:10px;color:var(--text3);text-align:center;padding:3px 0;}
+/* Active failures */
+#active-failures-section{display:none;}
+.fail-item{display:flex;align-items:center;justify-content:space-between;
+           background:rgba(231,76,60,.08);border:1px solid rgba(231,76,60,.25);
+           border-radius:5px;padding:5px 8px;margin-bottom:4px;}
+.fail-label{font-family:var(--mono);font-size:11px;color:#ff8080;}
+.fail-rm{background:transparent;border:1px solid rgba(231,76,60,.35);color:var(--red);
+         border-radius:3px;padding:1px 6px;font-size:11px;cursor:pointer;transition:background .15s;}
+.fail-rm:hover{background:rgba(231,76,60,.15);}
+#clear-all-btn{width:100%;background:rgba(231,76,60,.1);color:var(--red);
+               border:1px solid rgba(231,76,60,.25);border-radius:5px;padding:5px;
+               font-size:11px;font-weight:600;cursor:pointer;margin-top:3px;transition:background .15s;}
+#clear-all-btn:hover{background:rgba(231,76,60,.2);}
 
-    /* ── CONTENT ─────────────────────────────────────────────────────────── */
-    #content-area{flex:1;display:flex;flex-direction:column;overflow:hidden;}
-    #map-container{flex:1;position:relative;overflow:hidden;}
-    #map{width:100%;height:100%;}
+/* Cascade section */
+#cascade-section{}
+.cascade-btn{width:100%;background:linear-gradient(135deg,#8b0000,#c0392b);color:#fff;border:none;
+             border-radius:6px;padding:8px;font-size:12px;font-weight:600;cursor:pointer;
+             margin-top:6px;transition:opacity .15s,transform .1s;display:flex;align-items:center;
+             justify-content:center;gap:6px;}
+.cascade-btn:hover{opacity:.85;}
+.cascade-btn:active{transform:scale(.99);}
+.cascade-btn:disabled{background:#333;cursor:default;opacity:.7;}
+.cascade-info{font-size:10px;color:var(--text3);margin-top:5px;text-align:center;}
+.cascade-params{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:7px;}
+.cp-label{font-size:9px;text-transform:uppercase;letter-spacing:.6px;color:var(--text2);margin-bottom:2px;}
+.cp-input{width:100%;background:var(--bg1);color:var(--text1);border:1px solid var(--border);
+          border-radius:5px;padding:5px 7px;font-size:11px;font-family:var(--mono);outline:none;}
+.cp-input:focus{border-color:var(--purple);}
 
-    /* ── Leaflet popup ───────────────────────────────────────────────────── */
-    .dark-popup .leaflet-popup-content-wrapper{background:var(--bg0);border:1px solid var(--border);
-      border-radius:8px;box-shadow:0 8px 32px rgba(0,0,0,.7);padding:0;overflow:hidden;}
-    .dark-popup .leaflet-popup-tip-container{display:none;}
-    .dark-popup .leaflet-popup-content{margin:0;}
-    .dark-popup .leaflet-popup-close-button{color:var(--text2)!important;top:6px;right:8px;font-size:16px;}
-    .popup-box{padding:12px 13px;min-width:215px;font-family:'Inter',sans-serif;}
-    .popup-title{font-size:12px;font-weight:700;color:var(--text1);margin-bottom:8px;
-                 display:flex;align-items:center;gap:5px;flex-wrap:wrap;}
-    .popup-badge{font-size:10px;font-weight:600;background:rgba(231,76,60,.2);color:var(--red);
-                 border:1px solid rgba(231,76,60,.4);border-radius:4px;padding:1px 5px;}
-    .popup-badge-dis{font-size:10px;font-weight:600;background:rgba(231,76,60,.08);color:#888;
-                     border:1px solid #555;border-radius:4px;padding:1px 5px;}
-    .popup-row{display:flex;justify-content:space-between;align-items:flex-start;
-               padding:3px 0;border-bottom:1px solid rgba(48,54,61,.6);gap:8px;}
-    .popup-row:last-of-type{border-bottom:none;}
-    .p-key{font-size:10px;color:var(--text2);flex-shrink:0;}
-    .p-val{font-family:var(--mono);font-size:10px;color:var(--text1);font-weight:500;text-align:right;}
-    .popup-actions{display:flex;gap:5px;margin-top:9px;}
-    .popup-sim-btn{flex:1;background:var(--red);color:#fff;border:none;border-radius:5px;
-                   padding:6px;font-size:11px;font-weight:600;cursor:pointer;transition:background .15s;}
-    .popup-sim-btn:hover{background:#c0392b;}
-    .popup-dis-btn{flex:1;background:rgba(231,76,60,.1);color:#ff8080;border:1px solid rgba(231,76,60,.35);
-                   border-radius:5px;padding:6px;font-size:11px;font-weight:600;cursor:pointer;transition:background .15s;}
-    .popup-dis-btn:hover{background:rgba(231,76,60,.2);}
-    .popup-restore-btn{flex:1;background:rgba(46,204,113,.12);color:var(--green);
-                       border:1px solid rgba(46,204,113,.3);border-radius:5px;padding:6px;
-                       font-size:11px;font-weight:600;cursor:pointer;transition:background .15s;}
-    .popup-restore-btn:hover{background:rgba(46,204,113,.22);}
-    .popup-loading{font-size:11px;color:var(--text2);font-style:italic;padding:4px 0;}
+/* LOD info */
+.lod-info{font-size:10px;color:var(--text3);text-align:center;padding:3px 0;}
 
-    /* ── Floating controls ───────────────────────────────────────────────── */
-    #heatmap-toggle{position:absolute;top:12px;right:12px;z-index:500;background:var(--bg1);
-                    border:1px solid var(--border);border-radius:8px;padding:7px 12px;font-size:11px;
-                    font-weight:600;cursor:pointer;display:flex;align-items:center;gap:8px;
-                    color:var(--text1);user-select:none;transition:border-color .15s;
-                    box-shadow:0 2px 8px rgba(0,0,0,.5);}
-    #heatmap-toggle:hover{border-color:var(--blue);}
-    #heatmap-toggle.active{border-color:var(--blue);background:rgba(31,111,235,.12);}
-    .toggle-track{width:28px;height:16px;background:var(--border);border-radius:8px;
-                  position:relative;transition:background .2s;flex-shrink:0;}
-    .toggle-track::after{content:'';position:absolute;top:2px;left:2px;width:12px;height:12px;
-                         background:#fff;border-radius:50%;transition:transform .2s;}
-    .toggle-track.on{background:var(--blue);}
-    .toggle-track.on::after{transform:translateX(12px);}
+/* ── CONTENT ──────────────────────────────────────────────────────────── */
+#content-area{flex:1;display:flex;flex-direction:column;overflow:hidden;}
+#map-container{flex:1;position:relative;overflow:hidden;}
+#map{width:100%;height:100%;}
 
-    #legend{position:absolute;bottom:30px;right:12px;z-index:500;
-            background:rgba(13,17,23,.92);border:1px solid var(--border);border-radius:8px;
-            padding:10px 12px;font-size:10px;line-height:2;backdrop-filter:blur(6px);
-            box-shadow:0 2px 12px rgba(0,0,0,.6);}
-    .lg-title{font-weight:600;font-size:11px;margin-bottom:2px;color:var(--text1);}
-    .lg-item{display:flex;align-items:center;gap:6px;color:var(--text2);}
-    .lg-dot{width:8px;height:8px;border-radius:50%;flex-shrink:0;}
-    .lg-line{width:18px;height:3px;border-radius:2px;flex-shrink:0;}
-    .lg-sep{border:none;border-top:1px solid var(--border);margin:4px 0;}
+/* ── Leaflet popup ────────────────────────────────────────────────────── */
+.dark-popup .leaflet-popup-content-wrapper{background:var(--bg0);border:1px solid var(--border);
+  border-radius:8px;box-shadow:0 8px 32px rgba(0,0,0,.7);padding:0;overflow:hidden;}
+.dark-popup .leaflet-popup-tip-container{display:none;}
+.dark-popup .leaflet-popup-content{margin:0;}
+.dark-popup .leaflet-popup-close-button{color:var(--text2)!important;top:6px;right:8px;font-size:16px;}
+.popup-box{padding:12px 13px;min-width:215px;font-family:'Inter',sans-serif;}
+.popup-title{font-size:12px;font-weight:700;color:var(--text1);margin-bottom:8px;
+             display:flex;align-items:center;gap:5px;flex-wrap:wrap;}
+.popup-badge{font-size:10px;font-weight:600;background:rgba(231,76,60,.2);color:var(--red);
+             border:1px solid rgba(231,76,60,.4);border-radius:4px;padding:1px 5px;}
+.popup-badge-dis{font-size:10px;font-weight:600;background:rgba(231,76,60,.08);color:#888;
+                 border:1px solid #555;border-radius:4px;padding:1px 5px;}
+.popup-row{display:flex;justify-content:space-between;align-items:flex-start;
+           padding:3px 0;border-bottom:1px solid rgba(48,54,61,.6);gap:8px;}
+.popup-row:last-of-type{border-bottom:none;}
+.p-key{font-size:10px;color:var(--text2);flex-shrink:0;}
+.p-val{font-family:var(--mono);font-size:10px;color:var(--text1);font-weight:500;text-align:right;}
+.popup-actions{display:flex;gap:5px;margin-top:9px;}
+.popup-sim-btn{flex:1;background:var(--red);color:#fff;border:none;border-radius:5px;
+               padding:6px;font-size:11px;font-weight:600;cursor:pointer;transition:background .15s;}
+.popup-sim-btn:hover{background:#c0392b;}
+.popup-dis-btn{flex:1;background:rgba(231,76,60,.1);color:#ff8080;border:1px solid rgba(231,76,60,.35);
+               border-radius:5px;padding:6px;font-size:11px;font-weight:600;cursor:pointer;transition:background .15s;}
+.popup-dis-btn:hover{background:rgba(231,76,60,.2);}
+.popup-restore-btn{flex:1;background:rgba(46,204,113,.12);color:var(--green);
+                   border:1px solid rgba(46,204,113,.3);border-radius:5px;padding:6px;
+                   font-size:11px;font-weight:600;cursor:pointer;transition:background .15s;}
+.popup-restore-btn:hover{background:rgba(46,204,113,.22);}
+.popup-cascade-btn{flex:1;background:rgba(139,92,246,.12);color:#c4b5fd;
+                   border:1px solid rgba(139,92,246,.3);border-radius:5px;padding:6px;
+                   font-size:11px;font-weight:600;cursor:pointer;transition:background .15s;}
+.popup-cascade-btn:hover{background:rgba(139,92,246,.22);}
+.popup-loading{font-size:11px;color:var(--text2);font-style:italic;padding:4px 0;}
 
-    /* ── Loading overlay ─────────────────────────────────────────────────── */
-    #loading-overlay{position:absolute;inset:0;background:rgba(13,17,23,.93);
-                     display:flex;flex-direction:column;align-items:center;justify-content:center;
-                     z-index:1000;gap:12px;}
-    .spinner{width:40px;height:40px;border:3px solid var(--border);border-top-color:var(--blue);
-             border-radius:50%;animation:spin .85s linear infinite;}
-    @keyframes spin{to{transform:rotate(360deg);}}
-    .ld-title{font-size:15px;font-weight:600;}
-    #loading-text{font-size:12px;color:var(--text2);}
-    .ld-hint{font-size:10px;color:var(--text3);margin-top:1px;}
+/* ── Floating controls ────────────────────────────────────────────────── */
+#heatmap-toggle{position:absolute;top:12px;right:12px;z-index:500;background:var(--bg1);
+                border:1px solid var(--border);border-radius:8px;padding:7px 12px;font-size:11px;
+                font-weight:600;cursor:pointer;display:flex;align-items:center;gap:8px;
+                color:var(--text1);user-select:none;transition:border-color .15s;
+                box-shadow:0 2px 8px rgba(0,0,0,.5);}
+#heatmap-toggle:hover{border-color:var(--blue);}
+#heatmap-toggle.active{border-color:var(--blue);background:rgba(31,111,235,.12);}
+.toggle-track{width:28px;height:16px;background:var(--border);border-radius:8px;
+              position:relative;transition:background .2s;flex-shrink:0;}
+.toggle-track::after{content:'';position:absolute;top:2px;left:2px;width:12px;height:12px;
+                     background:#fff;border-radius:50%;transition:transform .2s;}
+.toggle-track.on{background:var(--blue);}
+.toggle-track.on::after{transform:translateX(12px);}
 
-    /* ── BOTTOM PANEL ────────────────────────────────────────────────────── */
-    #bottom-panel{height:0;overflow:hidden;transition:height .3s ease;background:var(--bg1);
-                  border-top:1px solid var(--border);display:flex;flex-shrink:0;}
-    #bottom-panel.visible{height:230px;}
-    #impact-col{flex:55;padding:12px 15px;border-right:1px solid var(--border);overflow-y:auto;}
-    #chart-col{flex:45;padding:9px 13px;position:relative;overflow:hidden;}
-    .impact-hdr{font-size:12px;font-weight:600;color:#ff8080;margin-bottom:9px;}
-    .impact-metrics{display:flex;gap:10px;margin-bottom:9px;}
-    .im{flex:1;background:var(--bg0);border:1px solid var(--border);border-radius:6px;padding:7px 5px;text-align:center;}
-    .im-val{font-family:var(--mono);font-size:17px;font-weight:700;}
-    .im-lbl{font-size:9px;text-transform:uppercase;letter-spacing:.5px;color:var(--text2);margin-top:2px;}
-    .im-delta{font-size:9px;color:var(--text3);margin-top:1px;font-family:var(--mono);}
-    .verdict{border-radius:6px;padding:6px 10px;font-size:11px;font-weight:600;margin-bottom:8px;}
-    .v-critical{background:rgba(231,76,60,.12);border-left:3px solid var(--red);color:#ff8080;}
-    .v-high{background:rgba(230,126,34,.12);border-left:3px solid var(--orange);color:#ffb060;}
-    .v-moderate{background:rgba(46,204,113,.12);border-left:3px solid var(--green);color:#60e090;}
-    .impact-actions{display:flex;gap:6px;}
-    .restore-btn{background:rgba(46,204,113,.12);color:var(--green);border:1px solid rgba(46,204,113,.3);
-                 border-radius:5px;padding:5px 10px;font-size:11px;font-weight:600;cursor:pointer;transition:background .15s;}
-    .restore-btn:hover{background:rgba(46,204,113,.22);}
-    .close-btn{background:var(--bg2);color:var(--text2);border:1px solid var(--border);
-               border-radius:5px;padding:5px 10px;font-size:11px;cursor:pointer;transition:all .15s;}
-    .close-btn:hover{color:var(--text1);border-color:#555;}
-    .nis-score{display:inline-block;background:rgba(231,76,60,.1);border:1px solid rgba(231,76,60,.2);
-               border-radius:4px;padding:2px 8px;font-family:var(--mono);font-size:11px;color:#ff8080;margin-bottom:5px;}
-    .computing-wrap{display:flex;flex-direction:column;align-items:center;justify-content:center;
-                    gap:8px;padding:20px;color:var(--text2);font-size:12px;}
-    .spinner-sm{width:22px;height:22px;border:2px solid var(--border);border-top-color:var(--blue);
-                border-radius:50%;animation:spin .85s linear infinite;}
+#legend{position:absolute;bottom:30px;right:12px;z-index:500;
+        background:rgba(13,17,23,.92);border:1px solid var(--border);border-radius:8px;
+        padding:10px 12px;font-size:10px;line-height:2;backdrop-filter:blur(6px);
+        box-shadow:0 2px 12px rgba(0,0,0,.6);}
+.lg-title{font-weight:600;font-size:11px;margin-bottom:2px;color:var(--text1);}
+.lg-item{display:flex;align-items:center;gap:6px;color:var(--text2);}
+.lg-dot{width:8px;height:8px;border-radius:50%;flex-shrink:0;}
+.lg-line{width:18px;height:3px;border-radius:2px;flex-shrink:0;}
+.lg-sep{border:none;border-top:1px solid var(--border);margin:4px 0;}
 
-    /* ── TOASTS ──────────────────────────────────────────────────────────── */
-    #toast-container{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);
-                     z-index:9999;display:flex;flex-direction:column;gap:5px;align-items:center;pointer-events:none;}
-    .toast{background:var(--bg1);border:1px solid var(--border);color:var(--text1);
-           padding:8px 15px;border-radius:8px;font-size:12px;opacity:0;transform:translateY(8px);
-           transition:opacity .25s,transform .25s;pointer-events:auto;max-width:360px;
-           text-align:center;box-shadow:0 4px 20px rgba(0,0,0,.6);}
-    .toast.show{opacity:1;transform:translateY(0);}
-    .toast.tw{border-color:var(--orange);} .toast.te{border-color:var(--red);}
-    .toast.ts{border-color:var(--green);} .toast.ti{border-color:var(--blue);}
-  </style>
+/* ── Loading overlay ──────────────────────────────────────────────────── */
+#loading-overlay{position:absolute;inset:0;background:rgba(13,17,23,.93);
+                 display:flex;flex-direction:column;align-items:center;justify-content:center;
+                 z-index:1000;gap:12px;}
+.spinner{width:40px;height:40px;border:3px solid var(--border);border-top-color:var(--blue);
+         border-radius:50%;animation:spin .85s linear infinite;}
+@keyframes spin{to{transform:rotate(360deg);}}
+.ld-title{font-size:15px;font-weight:600;}
+#loading-text{font-size:12px;color:var(--text2);}
+.ld-hint{font-size:10px;color:var(--text3);margin-top:1px;}
+
+/* ── BOTTOM PANEL ─────────────────────────────────────────────────────── */
+#bottom-panel{height:0;overflow:hidden;transition:height .3s ease;background:var(--bg1);
+              border-top:1px solid var(--border);display:flex;flex-shrink:0;}
+#bottom-panel.visible{height:230px;}
+#impact-col{flex:55;padding:12px 15px;border-right:1px solid var(--border);overflow-y:auto;}
+#chart-col{flex:45;padding:9px 13px;position:relative;overflow:hidden;}
+.impact-hdr{font-size:12px;font-weight:600;color:#ff8080;margin-bottom:9px;}
+.impact-metrics{display:flex;gap:10px;margin-bottom:9px;}
+.im{flex:1;background:var(--bg0);border:1px solid var(--border);border-radius:6px;padding:7px 5px;text-align:center;}
+.im-val{font-family:var(--mono);font-size:17px;font-weight:700;}
+.im-lbl{font-size:9px;text-transform:uppercase;letter-spacing:.5px;color:var(--text2);margin-top:2px;}
+.im-delta{font-size:9px;color:var(--text3);margin-top:1px;font-family:var(--mono);}
+.verdict{border-radius:6px;padding:6px 10px;font-size:11px;font-weight:600;margin-bottom:8px;}
+.v-critical{background:rgba(231,76,60,.12);border-left:3px solid var(--red);color:#ff8080;}
+.v-high{background:rgba(230,126,34,.12);border-left:3px solid var(--orange);color:#ffb060;}
+.v-moderate{background:rgba(46,204,113,.12);border-left:3px solid var(--green);color:#60e090;}
+.impact-actions{display:flex;gap:6px;}
+.restore-btn{background:rgba(46,204,113,.12);color:var(--green);border:1px solid rgba(46,204,113,.3);
+             border-radius:5px;padding:5px 10px;font-size:11px;font-weight:600;cursor:pointer;transition:background .15s;}
+.restore-btn:hover{background:rgba(46,204,113,.22);}
+.close-btn{background:var(--bg2);color:var(--text2);border:1px solid var(--border);
+           border-radius:5px;padding:5px 10px;font-size:11px;cursor:pointer;transition:all .15s;}
+.close-btn:hover{color:var(--text1);border-color:#555;}
+.nis-score{display:inline-block;background:rgba(231,76,60,.1);border:1px solid rgba(231,76,60,.2);
+           border-radius:4px;padding:2px 8px;font-family:var(--mono);font-size:11px;color:#ff8080;margin-bottom:5px;}
+.computing-wrap{display:flex;flex-direction:column;align-items:center;justify-content:center;
+                gap:8px;padding:20px;color:var(--text2);font-size:12px;}
+.spinner-sm{width:22px;height:22px;border:2px solid var(--border);border-top-color:var(--blue);
+            border-radius:50%;animation:spin .85s linear infinite;}
+
+/* ── CASCADE PANEL (replaces bottom panel) ────────────────────────────── */
+#cascade-panel{height:0;overflow:hidden;transition:height .3s ease;background:var(--bg1);
+               border-top:1px solid var(--border);flex-shrink:0;display:flex;flex-direction:column;}
+#cascade-panel.visible{height:280px;}
+#cascade-header{display:flex;align-items:center;gap:10px;padding:10px 15px;
+                border-bottom:1px solid var(--border);flex-shrink:0;}
+.cascade-hdr-title{font-size:12px;font-weight:600;color:#c4b5fd;}
+#cascade-step-counter{font-family:var(--mono);font-size:11px;color:var(--text2);margin-left:auto;}
+.cascade-ctrl-btn{background:var(--bg2);border:1px solid var(--border);color:var(--text1);
+                  border-radius:5px;padding:4px 10px;font-size:11px;cursor:pointer;
+                  transition:all .15s;display:flex;align-items:center;gap:4px;}
+.cascade-ctrl-btn:hover{border-color:var(--purple);}
+.cascade-ctrl-btn:disabled{color:var(--text3);cursor:default;}
+#cascade-body{flex:1;display:flex;overflow:hidden;}
+#cascade-steps-col{width:220px;overflow-y:auto;padding:8px;border-right:1px solid var(--border);
+                   scrollbar-width:thin;scrollbar-color:var(--border) transparent;}
+.cascade-step-item{background:var(--bg0);border:1px solid var(--border);border-radius:6px;
+                   padding:6px 8px;margin-bottom:4px;cursor:pointer;transition:border-color .15s;}
+.cascade-step-item:hover{border-color:var(--purple);}
+.cascade-step-item.current{border-color:var(--purple);background:rgba(139,92,246,.08);}
+.csi-head{display:flex;align-items:center;gap:5px;margin-bottom:2px;}
+.csi-step{font-family:var(--mono);font-size:10px;font-weight:700;}
+.csi-tag{font-size:9px;border-radius:3px;padding:1px 5px;font-weight:600;}
+.csi-initial{background:rgba(231,76,60,.2);color:#ff8080;}
+.csi-cascade{background:rgba(230,126,34,.2);color:#fbb37c;}
+.csi-stable{background:rgba(46,204,113,.2);color:#60e090;}
+.csi-metrics{display:flex;gap:6px;}
+.csi-m{font-size:9px;color:var(--text2);}
+.csi-m span{font-family:var(--mono);color:var(--text1);}
+#cascade-metrics-col{flex:1;padding:10px 14px;overflow-y:auto;}
+.casc-metric-grid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin-bottom:10px;}
+.casc-m-card{background:var(--bg0);border:1px solid var(--border);border-radius:6px;padding:7px;text-align:center;}
+.casc-m-val{font-family:var(--mono);font-size:15px;font-weight:700;}
+.casc-m-lbl{font-size:9px;text-transform:uppercase;letter-spacing:.5px;color:var(--text2);margin-top:2px;}
+#cascade-chart-wrap{height:110px;position:relative;}
+#cascade-close-btn{background:var(--bg2);border:1px solid var(--border);color:var(--text2);
+                   border-radius:5px;padding:3px 8px;font-size:11px;cursor:pointer;}
+#cascade-close-btn:hover{color:var(--text1);}
+
+/* ── SCENARIO TIMELINE (Phase 3.6) ───────────────────────────────────── */
+#timeline-panel{height:0;overflow:hidden;transition:height .25s ease;background:var(--bg1);
+                border-top:1px solid var(--border);flex-shrink:0;}
+#timeline-panel.visible{height:90px;}
+#timeline-inner{display:flex;flex-direction:column;height:100%;}
+#timeline-header{display:flex;align-items:center;gap:8px;padding:6px 14px;
+                 border-bottom:1px solid var(--border);flex-shrink:0;}
+.tl-title{font-size:10px;font-weight:600;text-transform:uppercase;letter-spacing:.8px;color:var(--text2);}
+.tl-btn{background:var(--bg2);border:1px solid var(--border);color:var(--text2);
+        border-radius:4px;padding:2px 8px;font-size:10px;cursor:pointer;transition:all .15s;}
+.tl-btn:hover{border-color:var(--blue);color:var(--text1);}
+.tl-btn.danger:hover{border-color:var(--red);color:#ff8080;}
+#tl-event-count{font-family:var(--mono);font-size:10px;color:var(--text3);margin-left:auto;}
+#timeline-track{flex:1;padding:6px 14px;overflow-x:auto;display:flex;align-items:center;gap:6px;
+                scrollbar-height:thin;scrollbar-color:var(--border) transparent;}
+.tl-event{display:flex;flex-direction:column;align-items:center;gap:3px;cursor:pointer;flex-shrink:0;}
+.tl-dot{width:24px;height:24px;border-radius:50%;display:flex;align-items:center;justify-content:center;
+        font-size:10px;font-weight:700;border:2px solid transparent;transition:all .15s;}
+.tl-dot.failure{background:rgba(231,76,60,.2);border-color:rgba(231,76,60,.5);color:#ff8080;}
+.tl-dot.cascade{background:rgba(139,92,246,.2);border-color:rgba(139,92,246,.5);color:#c4b5fd;}
+.tl-dot:hover{transform:scale(1.15);}
+.tl-dot.active{border-color:white;transform:scale(1.1);}
+.tl-label{font-size:9px;color:var(--text3);max-width:50px;text-align:center;overflow:hidden;
+          text-overflow:ellipsis;white-space:nowrap;}
+.tl-connector{width:20px;height:2px;background:var(--border);flex-shrink:0;}
+.tl-empty{font-size:11px;color:var(--text3);text-align:center;width:100%;padding:8px 0;}
+.tl-export-badge{background:rgba(31,111,235,.15);border:1px solid rgba(31,111,235,.3);
+                 color:#79b8ff;border-radius:4px;padding:2px 8px;font-size:10px;cursor:pointer;}
+.tl-export-badge:hover{background:rgba(31,111,235,.25);}
+
+/* ── TOASTS ───────────────────────────────────────────────────────────── */
+#toast-container{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);
+                 z-index:9999;display:flex;flex-direction:column;gap:5px;align-items:center;pointer-events:none;}
+.toast{background:var(--bg1);border:1px solid var(--border);color:var(--text1);
+       padding:8px 15px;border-radius:8px;font-size:12px;opacity:0;transform:translateY(8px);
+       transition:opacity .25s,transform .25s;pointer-events:auto;max-width:380px;
+       text-align:center;box-shadow:0 4px 20px rgba(0,0,0,.6);}
+.toast.show{opacity:1;transform:translateY(0);}
+.toast.tw{border-color:var(--orange);} .toast.te{border-color:var(--red);}
+.toast.ts{border-color:var(--green);} .toast.ti{border-color:var(--blue);}
+.toast.tp{border-color:var(--purple);}
+</style>
 </head>
 <body>
 
@@ -259,12 +357,20 @@
     </div>
   </div>
   <div class="hdr-sep"></div>
+
+  <!-- Mode tabs -->
+  <div class="mode-tabs">
+    <button class="mode-tab active" id="tab-analysis" onclick="setMode('analysis')">📊 Analysis</button>
+    <button class="mode-tab" id="tab-cascade"  onclick="setMode('cascade')">⚡ Cascade</button>
+    <button class="mode-tab" id="tab-timeline" onclick="setMode('timeline')">🕐 Timeline</button>
+  </div>
+
   <div class="hdr-right">
     <div class="status-wrap">
       <div id="status-dot" class="loading"></div>
       <span id="status-text">Loading…</span>
     </div>
-    <span class="hdr-meta">OSM · 3 km · Central Bengaluru</span>
+    <span class="hdr-meta">OSM · 15 km · Central Bengaluru</span>
     <span id="node-count-badge">—</span>
     <span id="zoom-badge">zoom —</span>
   </div>
@@ -274,6 +380,7 @@
 <div id="main">
   <aside id="sidebar">
 
+    <!-- Network Overview -->
     <div class="sb-section">
       <div class="sb-hdr"><span class="sb-title">Network Overview</span></div>
       <div class="stats-grid">
@@ -281,10 +388,13 @@
         <div class="stat-card"><div class="stat-lbl">Edges</div><div class="stat-val" id="stat-edges">—</div></div>
         <div class="stat-card"><div class="stat-lbl">Efficiency</div><div class="stat-val" id="stat-eff">—</div></div>
         <div class="stat-card"><div class="stat-lbl">Avg Degree</div><div class="stat-val" id="stat-deg">—</div></div>
+        <div class="stat-card"><div class="stat-lbl">Clustering</div><div class="stat-val" id="stat-clust">—</div></div>
+        <div class="stat-card"><div class="stat-lbl">Fiedler λ₂</div><div class="stat-val" id="stat-fiedler">—</div></div>
       </div>
       <div class="lod-info" id="lod-info">Loading…</div>
     </div>
 
+    <!-- Gatekeeper Nodes -->
     <div class="sb-section">
       <div class="sb-hdr">
         <span class="sb-title">⚠️ Gatekeeper Nodes</span>
@@ -293,6 +403,7 @@
       <div id="gatekeeper-list"><div style="text-align:center;color:var(--text2);font-size:12px;padding:16px 0;">Loading…</div></div>
     </div>
 
+    <!-- Rerouting -->
     <div class="sb-section">
       <div class="sb-hdr"><span class="sb-title">🔁 Rerouting Simulator</span></div>
       <div class="rt-lbl">Source Node</div>
@@ -303,6 +414,7 @@
       <div id="reroute-info"></div>
     </div>
 
+    <!-- Active Failures -->
     <div class="sb-section" id="active-failures-section">
       <div class="sb-hdr">
         <span class="sb-title">🚧 Active Failures</span>
@@ -312,17 +424,73 @@
       <button id="clear-all-btn" onclick="clearAllFailures()">↩ Clear All Failures</button>
     </div>
 
+    <!-- Cascade Simulator (Phase 3.4) -->
+    <div class="sb-section" id="cascade-section">
+      <div class="sb-hdr">
+        <span class="sb-title">⚡ Cascade Failure Sim</span>
+        <span class="badge badge-purple">Phase 3.4</span>
+      </div>
+      <div style="font-size:10px;color:var(--text2);line-height:1.5;margin-bottom:8px;">
+        Select a node and disable it first, then run cascade to see how traffic overload spreads through the network.
+      </div>
+      <div class="cascade-params">
+        <div>
+          <div class="cp-label">Overload Threshold</div>
+          <input type="number" class="cp-input" id="cascade-threshold" value="1.5" min="1.0" max="5.0" step="0.1">
+        </div>
+        <div>
+          <div class="cp-label">Max Steps</div>
+          <input type="number" class="cp-input" id="cascade-maxsteps" value="15" min="1" max="30" step="1">
+        </div>
+      </div>
+      <button class="cascade-btn" id="cascade-btn" onclick="runCascade()">
+        ⚡ Run Cascade Simulation
+      </button>
+      <div class="cascade-info" id="cascade-info-text">
+        Disable 1+ nodes first, then simulate how failures propagate.
+      </div>
+    </div>
+
+    <!-- Isochrone Shrinkage (Reachability) -->
+    <div class="sb-section" id="isochrone-section">
+      <div class="sb-hdr">
+        <span class="sb-title">🚑 Isochrone Impact</span>
+        <span class="badge badge-purple">Phase 3</span>
+      </div>
+      <div style="font-size:10px;color:var(--text2);line-height:1.5;margin-bottom:8px;">
+        Visualize the geographic area reachable from a critical facility within a time limit before & after failures.
+      </div>
+      <div class="rt-lbl">Critical Facility (Source)</div>
+      <select class="rt-select" id="iso-source-select"></select>
+      <div class="cascade-params">
+        <div>
+          <div class="cp-label">Time Limit (mins)</div>
+          <input type="number" class="cp-input" id="iso-time" value="5" min="1" max="60" step="1">
+        </div>
+        <div>
+          <button class="cascade-btn" id="iso-btn" onclick="drawIsochrone()" style="margin-top:14px;padding:6px;font-size:11px;">
+            🗺️ Draw Polygon
+          </button>
+        </div>
+      </div>
+      <div class="cascade-info" id="iso-info-text">
+        Select a node and time limit to see the reachability polygon.
+      </div>
+    </div>
+
   </aside>
 
   <div id="content-area">
     <div id="map-container">
       <div id="map"></div>
 
+      <!-- Heatmap toggle -->
       <div id="heatmap-toggle" class="active" onclick="toggleHeatmap()">
         <span>Criticality Heat</span>
         <div class="toggle-track on" id="toggle-track"></div>
       </div>
 
+      <!-- Legend -->
       <div id="legend">
         <div class="lg-title">Criticality Scale</div>
         <div class="lg-item"><div class="lg-dot" style="background:#2ecc71"></div>Low (0–0.2)</div>
@@ -338,9 +506,11 @@
         <hr class="lg-sep">
         <div class="lg-item"><div class="lg-dot" style="background:#e74c3c;border:2px solid #ff4444;box-sizing:border-box;"></div>Gatekeeper</div>
         <div class="lg-item"><div class="lg-dot" style="background:#111;border:2px solid #f00;box-sizing:border-box;"></div>Disabled</div>
+        <div class="lg-item"><div class="lg-dot" style="background:#8b5cf6;border:2px solid #c4b5fd;box-sizing:border-box;"></div>Cascade Failed</div>
         <div class="lg-item"><span style="color:#ff6b00;font-size:14px;line-height:1;">╌</span>&nbsp;Rerouted Path</div>
       </div>
 
+      <!-- Loading overlay -->
       <div id="loading-overlay">
         <div class="spinner"></div>
         <div class="ld-title">Bengaluru Road Network</div>
@@ -349,6 +519,7 @@
       </div>
     </div>
 
+    <!-- Standard impact bottom panel -->
     <div id="bottom-panel">
       <div id="impact-col">
         <div id="impact-content">
@@ -359,6 +530,51 @@
       </div>
       <div id="chart-col"><canvas id="bc-chart"></canvas></div>
     </div>
+
+    <!-- Cascade results panel (Phase 3.4) -->
+    <div id="cascade-panel">
+      <div id="cascade-header">
+        <span class="cascade-hdr-title">⚡ Cascade Failure Propagation</span>
+        <span id="cascade-step-counter">Step 0 / 0</span>
+        <button class="cascade-ctrl-btn" id="cascade-prev-btn" onclick="cascadeStep(-1)" disabled>‹ Prev</button>
+        <button class="cascade-ctrl-btn" id="cascade-next-btn" onclick="cascadeStep(+1)" disabled>Next ›</button>
+        <button class="cascade-ctrl-btn" id="cascade-play-btn" onclick="cascadePlay()" disabled>▶ Play</button>
+        <button id="cascade-close-btn" onclick="closeCascadePanel()">✕</button>
+      </div>
+      <div id="cascade-body">
+        <div id="cascade-steps-col">
+          <div id="cascade-steps-list"></div>
+        </div>
+        <div id="cascade-metrics-col">
+          <div class="casc-metric-grid" id="cascade-metric-cards">
+            <div class="casc-m-card"><div class="casc-m-val" id="cm-ri">—</div><div class="casc-m-lbl">Resilience</div></div>
+            <div class="casc-m-card"><div class="casc-m-val" id="cm-eff">—</div><div class="casc-m-lbl">Efficiency</div></div>
+            <div class="casc-m-card"><div class="casc-m-val" id="cm-frag">—</div><div class="casc-m-lbl">Fragmented</div></div>
+            <div class="casc-m-card"><div class="casc-m-val" id="cm-nf">—</div><div class="casc-m-lbl">Nodes Failed</div></div>
+            <div class="casc-m-card"><div class="casc-m-val" id="cm-ef">—</div><div class="casc-m-lbl">Edges Failed</div></div>
+            <div class="casc-m-card"><div class="casc-m-val" id="cm-iso">—</div><div class="casc-m-lbl">Isolated</div></div>
+          </div>
+          <div id="cascade-chart-wrap"><canvas id="cascade-chart"></canvas></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Scenario Timeline (Phase 3.6) -->
+    <div id="timeline-panel">
+      <div id="timeline-inner">
+        <div id="timeline-header">
+          <span class="tl-title">🕐 Scenario Timeline</span>
+          <button class="tl-btn" onclick="timelineUndo()">↩ Undo</button>
+          <button class="tl-btn danger" onclick="timelineClear()">✕ Clear</button>
+          <button class="tl-export-badge" onclick="timelineExport()">⬇ Export JSON</button>
+          <span id="tl-event-count">0 events</span>
+        </div>
+        <div id="timeline-track">
+          <span class="tl-empty">No events yet. Disable nodes or run cascade to add events.</span>
+        </div>
+      </div>
+    </div>
+
   </div>
 </div>
 
@@ -372,45 +588,43 @@ const API = '';
 // ── State ─────────────────────────────────────────────────────────────────────
 let map, graphData;
 let edgeGroup, nodeGroup, rerouteLayer;
-let nodeIndex  = {};       // id → node object (fast lookup)
-let nodeMarkers = {};      // id → Leaflet CircleMarker
+let cascadeOverlayGroup;
+let nodeIndex     = {};
+let nodeMarkers   = {};
 let disabledNodes = [];
-let heatmapOn = true;
-let bcChart   = null;
+let heatmapOn     = true;
+let bcChart       = null;
+let cascadeChart  = null;
 let lastSimResult = null;
 let currentZoom   = 14;
+let currentMode   = 'analysis';  // 'analysis' | 'cascade' | 'timeline'
+
+// Cascade state
+let cascadeData    = null;
+let cascadeStepIdx = 0;
+let cascadePlayTimer = null;
+
+// Timeline state (Phase 3.6)
+let timeline = [];  // Array of {type, label, nodeIds, timestamp, cascadeData?}
 
 // ── LOD CONFIG ────────────────────────────────────────────────────────────────
-// A node is rendered when: zoom >= nodeMinZoom(node)
-// Degree-1 and degree-2 nodes are NEVER rendered (noise, not real intersections)
 function nodeMinZoom(node) {
-    // Degree <= 2 means it is NOT an intersection (just a curve/shape point or dead-end).
-    // These are permanently hidden.
-    if (node.degree <= 2) return 99;                
-
-    if (node.is_gatekeeper)  return 10;
-    if (node.criticality > 0.7) return 11;
-    if (node.criticality > 0.5) return 12;
-    
-    // Tier 1 (Primary/Arterial) shown early (15km view)
-    if (node.node_tier === 1) return 10;
-    
-    // Everything else requires zoom 13 or 14 since the graph is sparse now
-    if (node.node_tier === 2) return 13;
-    if (node.degree >= 4)     return 13;
-    
-    // Fallback
+    if (node.degree <= 2) return 99;
+    if (node.is_gatekeeper)       return 10;
+    if (node.criticality > 0.7)   return 11;
+    if (node.criticality > 0.5)   return 12;
+    if (node.node_tier === 1)      return 10;
+    if (node.node_tier === 2)      return 13;
+    if (node.degree >= 4)          return 13;
     return 14;
 }
 
-// Edge min zoom by tier
 function edgeMinZoom(tier) {
     if (tier === 1) return 10;
     if (tier === 2) return 13;
     return 14;
 }
 
-// Edge visual style by tier + zoom
 function edgeStyle(edge, zoom) {
     const t = edge.tier || 3;
     if (t === 1) return { color:'#4a90d9', weight: Math.max(1.0, (zoom - 10) * 0.4 + 1.0), opacity:0.80 };
@@ -418,16 +632,14 @@ function edgeStyle(edge, zoom) {
     return             { color:'#2d4a6a', weight: Math.max(0.6, (zoom - 15) * 0.2 + 0.6), opacity:0.45 };
 }
 
-// Node radius: much smaller base, grows slower
 function nodeRadius(node, zoom) {
     if (disabledNodes.includes(node.id)) return Math.max(6, 4 + (zoom - 12));
-    const zoomBump = Math.max(0, (zoom - 14) * 0.6); // only starts growing at zoom > 14
+    const zoomBump = Math.max(0, (zoom - 14) * 0.6);
     const critBump = node.criticality * 3.0;
-    const base     = node.is_gatekeeper ? 5 : 2; // VERY small default dot (2px)
+    const base     = node.is_gatekeeper ? 5 : 2;
     return Math.min(12, Math.max(1.5, base + critBump + zoomBump));
 }
 
-// Node fill color
 function nodeColor(node) {
     if (disabledNodes.includes(node.id)) return '#111111';
     if (!heatmapOn) return node.is_gatekeeper ? '#e74c3c' : '#4a5568';
@@ -436,7 +648,7 @@ function nodeColor(node) {
 
 function nodeStroke(node) {
     if (disabledNodes.includes(node.id)) return { color:'#ff0000', weight:2 };
-    if (node.is_gatekeeper) return { color:'#ff4444', weight:1.5 };
+    if (node.is_gatekeeper)              return { color:'#ff4444', weight:1.5 };
     return { color:'transparent', weight:0 };
 }
 
@@ -467,8 +679,9 @@ function initMap() {
         maxZoom:19, subdomains:'abcd'
     }).addTo(map);
     L.control.zoom({ position:'bottomright' }).addTo(map);
-    edgeGroup = L.layerGroup().addTo(map);
-    nodeGroup = L.layerGroup().addTo(map);
+    edgeGroup          = L.layerGroup().addTo(map);
+    nodeGroup          = L.layerGroup().addTo(map);
+    cascadeOverlayGroup = L.layerGroup().addTo(map);
 
     map.on('zoomend', () => {
         currentZoom = map.getZoom();
@@ -486,21 +699,17 @@ function applyLOD(zoom) {
 
 function renderEdges(zoom) {
     edgeGroup.clearLayers();
-    let count = 0;
     graphData.edges.forEach(e => {
         if (!e.coords || e.coords.length < 2) return;
         if (zoom < edgeMinZoom(e.tier)) return;
         const s = edgeStyle(e, zoom);
         L.polyline(e.coords, { color:s.color, weight:s.weight, opacity:s.opacity }).addTo(edgeGroup);
-        count++;
     });
-    return count;
 }
 
 function renderNodes(zoom) {
     nodeGroup.clearLayers();
     nodeMarkers = {};
-    let visible = 0;
     graphData.nodes.forEach(node => {
         const minZ = disabledNodes.includes(node.id) ? 10 : nodeMinZoom(node);
         if (zoom < minZ) return;
@@ -516,9 +725,7 @@ function renderNodes(zoom) {
         m.on('mouseout',  () => { m.setStyle({ fillOpacity:0.88 }); });
         nodeMarkers[node.id] = m;
         nodeGroup.addLayer(m);
-        visible++;
     });
-    return visible;
 }
 
 function updateNodeStyles() {
@@ -550,14 +757,12 @@ async function loadGraph() {
     if (!resp.ok) throw new Error(`Server HTTP ${resp.status}`);
     document.getElementById('loading-text').textContent = 'Parsing…';
     graphData = await resp.json();
-    // Build fast lookup
     graphData.nodes.forEach(n => { nodeIndex[n.id] = n; });
     updateStats(graphData.stats);
     document.getElementById('node-count-badge').textContent =
         fmtN(graphData.stats.num_nodes) + ' nodes';
     document.getElementById('zoom-badge').textContent = 'zoom ' + currentZoom;
 
-    // Fit map
     if (graphData.nodes.length > 0) {
         let minLat=Infinity,maxLat=-Infinity,minLon=Infinity,maxLon=-Infinity;
         graphData.nodes.forEach(n => {
@@ -579,7 +784,6 @@ function onNodeClick(node) {
                    .setContent(basic)
                    .openOn(map);
 
-    // Fetch full details asynchronously
     fetch(`${API}/api/node/${node.id}`)
         .then(r => r.json())
         .then(d => { if (map.hasLayer(popup)) popup.setContent(buildPopupHtmlFull(d, isDis)); })
@@ -608,7 +812,9 @@ function buildPopupHtmlFull(d, isDis) {
         <div class="popup-row"><span class="p-key">Criticality</span><span class="p-val">${d.criticality.toFixed(4)}</span></div>
         <div class="popup-row"><span class="p-key">Degree</span><span class="p-val">${d.degree}</span></div>
         <div class="popup-row"><span class="p-key">BC Score</span><span class="p-val">${d.bc.toFixed(5)}</span></div>
-        <div class="popup-row"><span class="p-key">Coordinates</span><span class="p-val">${d.lat.toFixed(4)}, ${d.lon.toFixed(4)}</span></div>
+        <div class="popup-row"><span class="p-key">PageRank</span><span class="p-val">${(d.pagerank||0).toFixed(7)}</span></div>
+        <div class="popup-row"><span class="p-key">Clustering</span><span class="p-val">${(d.clustering||0).toFixed(4)}</span></div>
+        <div class="popup-row"><span class="p-key">Location</span><span class="p-val">${d.lat.toFixed(4)}, ${d.lon.toFixed(4)}</span></div>
         <div class="popup-row"><span class="p-key">Roads</span><span class="p-val" style="max-width:155px;text-align:right;font-size:9px;">${roads}</span></div>
         ${buildPopupActions(d.id, isDis, d.is_gatekeeper)}
     </div>`;
@@ -617,37 +823,51 @@ function buildPopupHtmlFull(d, isDis) {
 function buildPopupActions(nodeId, isDis, isGatekeeper) {
     if (isDis) {
         return `<div class="popup-actions">
-            <button class="popup-restore-btn" onclick="popupRestore(${nodeId})">♻️ Restore Node</button>
+            <button class="popup-restore-btn" onclick="popupRestore(${nodeId})">♻️ Restore</button>
+            <button class="popup-cascade-btn" onclick="popupAddCascade(${nodeId})">⚡ + Cascade</button>
         </div>`;
     }
-    const simBtn = isGatekeeper
-        ? `<button class="popup-sim-btn" onclick="popupDisableAndSimulate(${nodeId})">🔴 Disable & Simulate</button>`
-        : '';
     return `<div class="popup-actions">
-        ${simBtn}
-        <button class="popup-dis-btn" onclick="popupDisableAndSimulate(${nodeId})">⚡ Disable & Simulate</button>
+        <button class="popup-dis-btn" onclick="popupDisableAndSimulate(${nodeId})">⚡ Disable & Sim</button>
+        <button class="popup-cascade-btn" onclick="popupDisableForCascade(${nodeId})">🌊 + to Cascade</button>
     </div>`;
 }
 
-function popupDisableAndSimulate(nodeId) {
+function popupDisableAndSimulate(nodeId) { map.closePopup(); runSimulation(nodeId); }
+function popupRestore(nodeId) { map.closePopup(); removeDisabledNode(nodeId); }
+function popupDisableForCascade(nodeId) {
     map.closePopup();
-    runSimulation(nodeId);
+    addDisabledNode(nodeId);
+    showToast(`Node ${nodeId} added. Run Cascade when ready.`, 'p');
+}
+function popupAddCascade(nodeId) { map.closePopup(); showToast(`Node ${nodeId} already disabled for cascade.`, 'p'); }
+
+// ── MODE TABS ─────────────────────────────────────────────────────────────────
+function setMode(mode) {
+    currentMode = mode;
+    document.querySelectorAll('.mode-tab').forEach(t => t.classList.remove('active'));
+    document.getElementById(`tab-${mode}`).classList.add('active');
+
+    // Show/hide panels
+    const tlPanel = document.getElementById('timeline-panel');
+    const bpPanel = document.getElementById('bottom-panel');
+    const csPanel = document.getElementById('cascade-panel');
+
+    tlPanel.classList.toggle('visible', mode === 'timeline');
+    // Don't force-hide other panels — they manage their own visibility
 }
 
-function popupRestore(nodeId) {
-    map.closePopup();
-    removeDisabledNode(nodeId);
-}
-
-// ── SIMULATION ────────────────────────────────────────────────────────────────
+// ── STANDARD SIMULATION ───────────────────────────────────────────────────────
 async function runSimulation(nodeId) {
-    // Highlight sidebar
     document.querySelectorAll('.gate-item').forEach(el => el.classList.remove('active'));
     const gEl = document.getElementById(`gi-${nodeId}`);
     if (gEl) gEl.classList.add('active');
 
     addDisabledNode(nodeId);
     showComputingPanel(nodeId);
+
+    // Add to timeline
+    timelineAddEvent({ type:'failure', label:`Node ${nodeId}`, nodeIds:[nodeId] });
 
     try {
         const result = await fetch(`${API}/api/simulate/${nodeId}`)
@@ -660,6 +880,7 @@ async function runSimulation(nodeId) {
     }
 }
 
+// ── REROUTING ─────────────────────────────────────────────────────────────────
 async function calculateReroute() {
     const srcId = parseInt(document.getElementById('source-select').value);
     const tgtId = parseInt(document.getElementById('target-select').value);
@@ -667,8 +888,7 @@ async function calculateReroute() {
     clearReroutePath();
     const btn  = document.getElementById('reroute-btn');
     const info = document.getElementById('reroute-info');
-    btn.textContent = 'Calculating…';
-    btn.disabled    = true;
+    btn.textContent = 'Calculating…'; btn.disabled = true;
     info.style.display = 'none';
     try {
         const result = await fetch(`${API}/api/reroute`, {
@@ -688,11 +908,392 @@ async function calculateReroute() {
         } else {
             showToast(result.message || 'No path found', 'w');
         }
-    } catch(err) {
-        showToast('Reroute failed: ' + err.message, 'e');
+    } catch(err) { showToast('Reroute failed: ' + err.message, 'e'); }
+    finally { btn.textContent = '🔁 Calculate Rerouted Path'; btn.disabled = false; }
+}
+
+// ── ISOCHRONE SHRINKAGE ───────────────────────────────────────────────────────
+let isochroneLayer = null;
+
+async function drawIsochrone() {
+    const srcEl = document.getElementById('iso-source-select');
+    const timeEl = document.getElementById('iso-time');
+    if (!srcEl || !timeEl) return;
+    
+    const srcId = parseInt(srcEl.value);
+    const timeLimit = parseFloat(timeEl.value);
+    const btn = document.getElementById('iso-btn');
+    
+    btn.disabled = true;
+    btn.textContent = '⏳ Calculating...';
+    
+    try {
+        const result = await fetch(`${API}/api/isochrone`, {
+            method:'POST', headers:{'Content-Type':'application/json'},
+            body:JSON.stringify({ source_node:srcId, time_limit:timeLimit, disabled_nodes:disabledNodes })
+        }).then(r => r.json());
+        
+        if (result.error) {
+            showToast('Isochrone failed: ' + result.error, 'e');
+            return;
+        }
+        
+        if (isochroneLayer) {
+            map.removeLayer(isochroneLayer);
+        }
+        
+        if (result.polygon && result.polygon.length > 2) {
+            // Check if any failures are active to color it red
+            const isDegraded = disabledNodes.length > 0;
+            const color = isDegraded ? '#e74c3c' : '#2ecc71';
+            
+            isochroneLayer = L.polygon(result.polygon, {
+                color: color,
+                weight: 2,
+                fillColor: color,
+                fillOpacity: 0.2
+            }).addTo(map);
+            
+            map.fitBounds(isochroneLayer.getBounds(), { padding: [20, 20] });
+            
+            document.getElementById('iso-info-text').innerHTML = `
+                <div style="color:var(--text1)">Reachability Polygon Generated</div>
+                <div style="font-size:11px;color:var(--text2);margin-top:4px;">
+                    ${result.nodes_count} nodes reachable in ${timeLimit} min.<br>
+                    ${isDegraded ? '<span style="color:#e74c3c">Impacted by active failures.</span>' : 'Baseline network capacity.'}
+                </div>
+            `;
+        } else {
+            showToast('Not enough points to draw a polygon.', 'w');
+        }
+    } catch (err) {
+        showToast('Isochrone error: ' + err.message, 'e');
     } finally {
-        btn.textContent = '🔁 Calculate Rerouted Path';
+        btn.disabled = false;
+        btn.textContent = '🗺️ Draw Polygon';
+    }
+}
+
+// ── PHASE 3.4: CASCADE FAILURE SIMULATION ────────────────────────────────────
+async function runCascade() {
+    if (disabledNodes.length === 0) {
+        showToast('Disable at least 1 node first, then run cascade.', 'w');
+        return;
+    }
+
+    const threshold  = parseFloat(document.getElementById('cascade-threshold').value) || 1.5;
+    const maxSteps   = parseInt(document.getElementById('cascade-maxsteps').value) || 15;
+    const btn        = document.getElementById('cascade-btn');
+    btn.disabled     = true;
+    btn.textContent  = '⏳ Simulating cascade…';
+    document.getElementById('cascade-info-text').textContent = 'Running load redistribution model…';
+
+    try {
+        const res = await fetch(`${API}/api/cascade_simulate`, {
+            method:'POST', headers:{'Content-Type':'application/json'},
+            body: JSON.stringify({
+                initial_failed_nodes: disabledNodes,
+                overload_threshold:   threshold,
+                max_steps:            maxSteps
+            })
+        });
+        if (!res.ok) {
+            const err = await res.json();
+            throw new Error(err.detail || `HTTP ${res.status}`);
+        }
+        cascadeData    = await res.json();
+        cascadeStepIdx = 0;
+
+        showCascadePanel();
+        renderCascadeStep(0);
+        buildCascadeStepList();
+        buildCascadeChart();
+
+        // Add to timeline
+        timelineAddEvent({
+            type:     'cascade',
+            label:    `Cascade (${cascadeData.total_steps} steps)`,
+            nodeIds:  disabledNodes.slice(),
+            cascadeData: cascadeData
+        });
+
+        showToast(`Cascade complete: ${cascadeData.total_steps} step(s), ${cascadeData.total_nodes_failed} nodes failed`, 'p');
+
+    } catch(err) {
+        showToast('Cascade simulation failed: ' + err.message, 'e');
+        console.error(err);
+    } finally {
         btn.disabled    = false;
+        btn.textContent = '⚡ Run Cascade Simulation';
+        document.getElementById('cascade-info-text').textContent = 'Done.';
+    }
+}
+
+function showCascadePanel() {
+    document.getElementById('bottom-panel').classList.remove('visible');
+    document.getElementById('cascade-panel').classList.add('visible');
+    document.getElementById('cascade-prev-btn').disabled = false;
+    document.getElementById('cascade-next-btn').disabled = false;
+    document.getElementById('cascade-play-btn').disabled = false;
+}
+
+function closeCascadePanel() {
+    document.getElementById('cascade-panel').classList.remove('visible');
+    cascadeOverlayGroup.clearLayers();
+    if (cascadePlayTimer) { clearInterval(cascadePlayTimer); cascadePlayTimer = null; }
+}
+
+function renderCascadeStep(idx) {
+    if (!cascadeData || !cascadeData.steps) return;
+    const steps = cascadeData.steps;
+    idx = Math.max(0, Math.min(idx, steps.length - 1));
+    cascadeStepIdx = idx;
+    const step = steps[idx];
+
+    // Update step counter
+    document.getElementById('cascade-step-counter').textContent =
+        `Step ${idx} / ${steps.length - 1}`;
+
+    // Update metric cards
+    const riColor = step.resilience_index >= 0.9 ? 'var(--green)' :
+                    step.resilience_index >= 0.75 ? 'var(--orange)' : 'var(--red)';
+    document.getElementById('cm-ri').style.color   = riColor;
+    document.getElementById('cm-ri').textContent   = step.resilience_index.toFixed(3);
+    document.getElementById('cm-eff').textContent  = step.efficiency.toFixed(4);
+    document.getElementById('cm-frag').textContent = (step.fragmentation_ratio * 100).toFixed(1) + '%';
+    document.getElementById('cm-nf').textContent   = step.total_failed_nodes.length;
+    document.getElementById('cm-ef').textContent   = step.total_failed_edges.length;
+    document.getElementById('cm-iso').textContent  = step.nodes_isolated;
+
+    // Highlight step in list
+    document.querySelectorAll('.cascade-step-item').forEach((el, i) => {
+        el.classList.toggle('current', i === idx);
+        if (i === idx) el.scrollIntoView({ block:'nearest' });
+    });
+
+    // Draw cascade overlay on map
+    cascadeOverlayGroup.clearLayers();
+
+    // Draw failed edges (orange dashed)
+    step.total_failed_edges.forEach(([u, v]) => {
+        const nu = nodeIndex[u], nv = nodeIndex[v];
+        if (!nu || !nv) return;
+        L.polyline([[nu.lat, nu.lon],[nv.lat, nv.lon]], {
+            color:'#ff8800', weight:3, opacity:0.8, dashArray:'6,4'
+        }).addTo(cascadeOverlayGroup);
+    });
+
+    // Draw cascade-failed nodes (purple circles)
+    step.total_failed_nodes.forEach(nid => {
+        const n = nodeIndex[nid];
+        if (!n) return;
+        L.circleMarker([n.lat, n.lon], {
+            radius:8, fillColor:'#8b5cf6', fillOpacity:0.75,
+            color:'#c4b5fd', weight:2
+        }).bindTooltip(`Node ${nid} — Cascade Failure`, { className:'dark-popup' })
+          .addTo(cascadeOverlayGroup);
+    });
+
+    // Draw overloaded (at-risk) edges in yellow
+    (step.overloaded_edges || []).forEach(([u, v]) => {
+        const nu = nodeIndex[u], nv = nodeIndex[v];
+        if (!nu || !nv) return;
+        L.polyline([[nu.lat, nu.lon],[nv.lat, nv.lon]], {
+            color:'#ffcc00', weight:3, opacity:0.6, dashArray:'4,6'
+        }).addTo(cascadeOverlayGroup);
+    });
+}
+
+function buildCascadeStepList() {
+    const list = document.getElementById('cascade-steps-list');
+    list.innerHTML = '';
+    (cascadeData.steps || []).forEach((step, i) => {
+        const tag    = i === 0 ? 'csi-initial' : (i === cascadeData.steps.length - 1 ? 'csi-stable' : 'csi-cascade');
+        const tagTxt = i === 0 ? 'INITIAL' : (step.cascade_stopped ? 'STABLE' : 'CASCADE');
+        const el     = document.createElement('div');
+        el.className = 'cascade-step-item' + (i === 0 ? ' current' : '');
+        el.innerHTML = `
+            <div class="csi-head">
+                <span class="csi-step">Step ${i}</span>
+                <span class="csi-tag ${tag}">${tagTxt}</span>
+            </div>
+            <div class="csi-metrics">
+                <span class="csi-m">RI: <span>${step.resilience_index.toFixed(3)}</span></span>
+                <span class="csi-m">F: <span>${step.newly_failed_nodes.length + step.newly_failed_edges.length}</span></span>
+            </div>`;
+        el.addEventListener('click', () => renderCascadeStep(i));
+        list.appendChild(el);
+    });
+}
+
+function buildCascadeChart() {
+    const ctx    = document.getElementById('cascade-chart');
+    const labels = (cascadeData.steps || []).map(s => `S${s.step}`);
+    const riVals = (cascadeData.steps || []).map(s => s.resilience_index);
+    const effVals = (cascadeData.steps || []).map(s => s.efficiency);
+
+    if (cascadeChart) { cascadeChart.destroy(); cascadeChart = null; }
+
+    cascadeChart = new Chart(ctx, {
+        type:'line',
+        data:{
+            labels,
+            datasets:[
+                { label:'Resilience Index', data:riVals, borderColor:'#8b5cf6', backgroundColor:'rgba(139,92,246,.1)',
+                  tension:0.3, borderWidth:2, pointRadius:3, fill:true },
+                { label:'Global Efficiency', data:effVals, borderColor:'#1f6feb', backgroundColor:'rgba(31,111,235,.05)',
+                  tension:0.3, borderWidth:1.5, pointRadius:2, fill:false, borderDash:[4,2] }
+            ]
+        },
+        options:{
+            responsive:true, maintainAspectRatio:false,
+            plugins:{ legend:{ display:true, labels:{ color:'#8b949e', font:{size:9}, boxWidth:10 } },
+                      title:{ display:false } },
+            scales:{
+                x:{ ticks:{color:'#8b949e',font:{size:8}}, grid:{color:'rgba(48,54,61,.4)'}, border:{color:'#30363d'} },
+                y:{ min:0, max:1.05, ticks:{color:'#8b949e',font:{size:8}}, grid:{color:'rgba(48,54,61,.4)'}, border:{color:'#30363d'} }
+            },
+            animation:{ duration:250 }
+        }
+    });
+}
+
+function cascadeStep(dir) {
+    if (!cascadeData) return;
+    renderCascadeStep(cascadeStepIdx + dir);
+}
+
+function cascadePlay() {
+    if (cascadePlayTimer) {
+        clearInterval(cascadePlayTimer); cascadePlayTimer = null;
+        document.getElementById('cascade-play-btn').textContent = '▶ Play';
+        return;
+    }
+    document.getElementById('cascade-play-btn').textContent = '⏸ Pause';
+    cascadeStepIdx = 0;
+    cascadePlayTimer = setInterval(() => {
+        renderCascadeStep(cascadeStepIdx + 1);
+        if (cascadeStepIdx >= cascadeData.steps.length - 1) {
+            clearInterval(cascadePlayTimer); cascadePlayTimer = null;
+            document.getElementById('cascade-play-btn').textContent = '▶ Play';
+        }
+    }, 900);
+}
+
+// ── PHASE 3.6: SCENARIO TIMELINE ─────────────────────────────────────────────
+function timelineAddEvent(event) {
+    event.timestamp = new Date().toISOString();
+    event.id = Date.now();
+    timeline.push(event);
+    renderTimeline();
+}
+
+function timelineUndo() {
+    if (timeline.length === 0) { showToast('Nothing to undo', 'w'); return; }
+    const last = timeline.pop();
+    // Restore any nodes that were disabled in that event
+    if (last.nodeIds) {
+        last.nodeIds.forEach(nid => {
+            disabledNodes = disabledNodes.filter(id => id !== nid);
+        });
+        updateNodeStyles();
+        renderFailures();
+    }
+    renderTimeline();
+    showToast(`Undid: ${last.label}`, 'i');
+}
+
+function timelineClear() {
+    timeline = [];
+    clearAllFailures();
+    cascadeOverlayGroup.clearLayers();
+    document.getElementById('cascade-panel').classList.remove('visible');
+    renderTimeline();
+    showToast('Timeline cleared', 'i');
+}
+
+function timelineExport() {
+    if (timeline.length === 0) { showToast('No events to export', 'w'); return; }
+    const exportData = {
+        version: 1,
+        city: 'Bengaluru',
+        exported_at: new Date().toISOString(),
+        events: timeline.map(e => ({
+            id:        e.id,
+            type:      e.type,
+            label:     e.label,
+            nodeIds:   e.nodeIds,
+            timestamp: e.timestamp,
+        }))
+    };
+    const blob = new Blob([JSON.stringify(exportData, null, 2)], {type:'application/json'});
+    const url  = URL.createObjectURL(blob);
+    const a    = document.createElement('a');
+    a.href = url;
+    a.download = `resilience-scenario-${Date.now()}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    showToast('Scenario exported as JSON', 's');
+}
+
+function renderTimeline() {
+    const track  = document.getElementById('timeline-track');
+    const count  = document.getElementById('tl-event-count');
+    count.textContent = `${timeline.length} event${timeline.length !== 1 ? 's' : ''}`;
+
+    if (timeline.length === 0) {
+        track.innerHTML = '<span class="tl-empty">No events yet. Disable nodes or run cascade to add events.</span>';
+        return;
+    }
+
+    track.innerHTML = '';
+    timeline.forEach((event, i) => {
+        if (i > 0) {
+            const conn = document.createElement('div');
+            conn.className = 'tl-connector';
+            track.appendChild(conn);
+        }
+        const el    = document.createElement('div');
+        el.className = 'tl-event';
+        el.title    = `${event.label}\n${new Date(event.timestamp).toLocaleTimeString()}`;
+
+        const dot   = document.createElement('div');
+        dot.className = `tl-dot ${event.type}`;
+        dot.textContent = i + 1;
+        dot.addEventListener('click', () => replayTimelineEvent(event, i));
+
+        const lbl   = document.createElement('div');
+        lbl.className = 'tl-label';
+        lbl.textContent = event.label;
+
+        el.appendChild(dot);
+        el.appendChild(lbl);
+        track.appendChild(el);
+    });
+}
+
+function replayTimelineEvent(event, idx) {
+    // Mark this event as active
+    document.querySelectorAll('.tl-dot').forEach((d, i) =>
+        d.classList.toggle('active', i === idx));
+
+    if (event.type === 'cascade' && event.cascadeData) {
+        cascadeData    = event.cascadeData;
+        cascadeStepIdx = 0;
+        showCascadePanel();
+        renderCascadeStep(0);
+        buildCascadeStepList();
+        buildCascadeChart();
+        showToast(`Replaying cascade: ${event.label}`, 'p');
+    } else if (event.type === 'failure' && event.nodeIds) {
+        event.nodeIds.forEach(nid => {
+            if (!disabledNodes.includes(nid)) {
+                disabledNodes.push(nid);
+            }
+        });
+        updateNodeStyles();
+        renderFailures();
+        showToast(`Restored failure state: ${event.label}`, 'i');
     }
 }
 
@@ -733,13 +1334,13 @@ function populateGatekeeperList() {
 }
 
 function populateRouteSelects() {
-    // Use top 50 by degree (well-connected intersection nodes)
     const top50 = [...graphData.nodes]
         .filter(n => n.degree >= 3)
         .sort((a,b) => b.degree - a.degree)
         .slice(0, 50);
-    ['source-select','target-select'].forEach((id, idx) => {
+    ['source-select','target-select', 'iso-source-select'].forEach((id, idx) => {
         const sel = document.getElementById(id);
+        if(!sel) return;
         sel.innerHTML = '';
         top50.forEach((n, i) => {
             const opt = document.createElement('option');
@@ -759,12 +1360,12 @@ function showComputingPanel(nodeId) {
             <div>Running resilience simulation…</div>
             <div style="font-size:10px;color:var(--text3);margin-top:2px;">500-node sample efficiency (~5–15 s)</div>
         </div>`;
+    document.getElementById('cascade-panel').classList.remove('visible');
     document.getElementById('bottom-panel').classList.add('visible');
 }
 
 function showBottomPanel(r) {
     const ri   = r.resilience_index;
-    // Network Impact Score = efficiency_loss weighted by fragmentation
     const nis  = (r.efficiency_loss_pct * (1 + r.fragmentation_ratio)).toFixed(2);
     const rc   = ri >= 0.95 ? 'var(--green)' : ri >= 0.85 ? 'var(--orange)' : 'var(--red)';
     const vCls = { CRITICAL:'v-critical', HIGH_RISK:'v-high', MODERATE:'v-moderate' }[r.severity];
@@ -773,13 +1374,12 @@ function showBottomPanel(r) {
         HIGH_RISK:'🟠 HIGH RISK — Major disruption. Large-scale rerouting required.',
         MODERATE: '🟢 MODERATE — Network absorbs failure. Limited local disruption.',
     }[r.severity];
-    const baseline = graphData.stats.baseline_efficiency;
 
     document.getElementById('impact-content').innerHTML = `
         <div class="impact-hdr">Node ${r.node_id} Disabled — Impact Analysis</div>
         <div style="margin-bottom:8px;">
             <span class="nis-score">NIS: ${nis}</span>
-            <span style="font-size:10px;color:var(--text3);margin-left:5px;">Network Impact Score = Eff.Loss × (1 + Fragmentation)</span>
+            <span style="font-size:10px;color:var(--text3);margin-left:5px;">Network Impact Score</span>
         </div>
         <div class="impact-metrics">
             <div class="im">
@@ -806,6 +1406,7 @@ function showBottomPanel(r) {
         <div class="verdict ${vCls}">${vTxt}</div>
         <div class="impact-actions">
             <button class="restore-btn" onclick="removeDisabledNode(${r.node_id})">♻️ Restore Node</button>
+            <button class="cascade-btn" style="flex:1;padding:5px 10px;font-size:11px;border-radius:5px;margin:0;" onclick="setMode('cascade');showToast('Switch to Cascade mode and click Run Cascade','p')">⚡ Cascade →</button>
             <button class="close-btn" onclick="hideBottomPanel()">✕ Close</button>
         </div>`;
     document.getElementById('bottom-panel').classList.add('visible');
@@ -817,10 +1418,12 @@ function hideBottomPanel() {
 }
 
 function updateStats(s) {
-    document.getElementById('stat-nodes').textContent = fmtN(s.num_nodes);
-    document.getElementById('stat-edges').textContent = fmtN(s.num_edges);
-    document.getElementById('stat-eff').textContent   = s.baseline_efficiency.toFixed(4);
-    document.getElementById('stat-deg').textContent   = s.avg_degree.toFixed(2);
+    document.getElementById('stat-nodes').textContent  = fmtN(s.num_nodes);
+    document.getElementById('stat-edges').textContent  = fmtN(s.num_edges);
+    document.getElementById('stat-eff').textContent    = s.baseline_efficiency.toFixed(4);
+    document.getElementById('stat-deg').textContent    = s.avg_degree.toFixed(2);
+    document.getElementById('stat-clust').textContent  = (s.avg_clustering||0).toFixed(3);
+    document.getElementById('stat-fiedler').textContent= (s.algebraic_connectivity||0).toFixed(4);
 }
 
 function addDisabledNode(nodeId) {
@@ -839,10 +1442,8 @@ function removeDisabledNode(nodeId) {
     const gEl = document.getElementById(`gi-${nodeId}`);
     if (gEl) gEl.classList.remove('active');
     if (lastSimResult && lastSimResult.node_id === nodeId) {
-        hideBottomPanel();
-        lastSimResult = null;
+        hideBottomPanel(); lastSimResult = null;
     }
-    // Re-add the node marker if it's now visible at current zoom
     const node = nodeIndex[nodeId];
     if (node && currentZoom >= nodeMinZoom(node) && !nodeMarkers[nodeId]) {
         applyLOD(currentZoom);
